@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Img2Txt - 图片转文字</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg: #0f0f0f;
+            --card-bg: #1a1a1a;
+            --primary: #7c3aed;
+            --secondary: #a855f7;
+            --primary-soft: rgba(124, 58, 237, 0.12);
+            --text-primary: #f5f5f5;
+            --text-secondary: #a1a1aa;
+            --border: #27272a;
+            --success: #22c55e;
+            --error: #ef4444;
+            --surface: #111113;
+        }
+
+        body {
+            font-family: "IBM Plex Sans", sans-serif;
+            background: var(--bg);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 40px 20px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 800px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        h1 {
+            font-size: 28px;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 8px;
+        }
+
+        .subtitle {
+            color: var(--text-secondary);
+            font-size: 15px;
+        }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: 8px;
+            padding: 32px;
+            box-shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
+            border: 1px solid var(--border);
+        }
+
+        .upload-zone {
+            border: 2px dashed var(--border);
+            border-radius: 8px;
+            padding: 48px 24px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            position: relative;
+        }
+
+        .upload-zone:hover {
+            border-color: var(--primary);
+            background: rgba(124, 58, 237, 0.05);
+        }
+
+        .upload-zone.drag-over {
+            border-style: solid;
+            border-color: var(--primary);
+            background: rgba(124, 58, 237, 0.1);
+            box-shadow: 0 0 20px rgba(124, 58, 237, 0.3);
+        }
+
+        .upload-zone.has-file {
+            padding: 16px;
+            border-style: solid;
+            border-color: var(--border);
+        }
+
+        .upload-icon {
+            width: 48px;
+            height: 48px;
+            margin: 0 auto 16px;
+            opacity: 0.6;
+        }
+
+        .upload-text {
+            color: var(--text-secondary);
+            font-size: 15px;
+            margin-bottom: 8px;
+        }
+
+        .upload-hint {
+            color: var(--text-secondary);
+            font-size: 13px;
+            opacity: 0.7;
+        }
+
+        .preview-container {
+            display: none;
+            position: relative;
+        }
+
+        .preview-container.visible {
+            display: block;
+        }
+
+        .preview-image {
+            max-width: 100%;
+            max-height: 300px;
+            border-radius: 8px;
+            object-fit: contain;
+        }
+
+        .remove-btn {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.7);
+            border: none;
+            color: var(--text-primary);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s;
+        }
+
+        .remove-btn:hover {
+            background: var(--error);
+        }
+
+        .file-input {
+            display: none;
+        }
+
+        .submit-btn {
+            width: 100%;
+            padding: 14px 24px;
+            margin-top: 24px;
+            font-size: 15px;
+            font-weight: 600;
+            font-family: inherit;
+            color: white;
+            background: var(--primary);
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .submit-btn:hover:not(:disabled) {
+            transform: translateY(-1px);
+            filter: brightness(1.1);
+        }
+
+        .submit-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .spinner {
+            width: 18px;
+            height: 18px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            display: none;
+        }
+
+        .submit-btn.loading .spinner {
+            display: block;
+        }
+
+        .submit-btn.loading .btn-text {
+            display: none;
+        }
+
+        .submit-btn .loading-text {
+            display: none;
+        }
+
+        .submit-btn.loading .loading-text {
+            display: inline;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .result-section {
+            margin-top: 24px;
+        }
+
+        .result-label {
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .copy-btn {
+            font-size: 13px;
+            font-family: inherit;
+            color: var(--primary);
+            background: transparent;
+            border: 1px solid var(--primary);
+            padding: 6px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .copy-btn:hover {
+            background: var(--primary);
+            color: white;
+        }
+
+        .copy-btn.copied {
+            background: var(--success);
+            border-color: var(--success);
+            color: white;
+        }
+
+        .result-area {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 18px;
+            min-height: 160px;
+            max-height: 420px;
+            overflow-y: auto;
+            font-size: 15px;
+            line-height: 1.7;
+            word-break: break-word;
+        }
+
+        .result-area.streaming {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px var(--primary-soft);
+        }
+
+        .result-area h1,
+        .result-area h2,
+        .result-area h3 {
+            font-size: 16px;
+            line-height: 1.45;
+            margin: 18px 0 8px;
+        }
+
+        .result-area h1:first-child,
+        .result-area h2:first-child,
+        .result-area h3:first-child {
+            margin-top: 0;
+        }
+
+        .result-area p {
+            margin: 8px 0;
+        }
+
+        .result-area ul,
+        .result-area ol {
+            margin: 8px 0 8px 22px;
+        }
+
+        .result-area li {
+            margin: 5px 0;
+        }
+
+        .result-area code {
+            font-family: "IBM Plex Mono", monospace;
+            font-size: 13px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 1px 5px;
+        }
+
+        .result-area pre {
+            margin: 10px 0;
+            padding: 12px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            overflow-x: auto;
+        }
+
+        .result-area pre code {
+            border: 0;
+            padding: 0;
+            background: transparent;
+        }
+
+        .result-area strong {
+            font-weight: 700;
+        }
+
+        .result-area blockquote {
+            margin: 10px 0;
+            padding-left: 12px;
+            border-left: 3px solid var(--primary);
+            color: var(--text-secondary);
+        }
+
+        .result-area::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .result-area::-webkit-scrollbar-track {
+            background: var(--bg);
+        }
+
+        .result-area::-webkit-scrollbar-thumb {
+            background: var(--border);
+            border-radius: 3px;
+        }
+
+        .placeholder-text {
+            color: var(--text-secondary);
+            opacity: 0.6;
+        }
+
+        .error-message {
+            color: var(--error);
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid var(--error);
+            border-radius: 8px;
+            padding: 16px;
+            margin-top: 16px;
+            font-size: 14px;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%) translateY(100px);
+            background: var(--success);
+            color: white;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            opacity: 0;
+            transition: all 0.3s ease;
+            z-index: 1000;
+        }
+
+        .toast.show {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+        }
+
+        footer {
+            margin-top: 40px;
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 13px;
+        }
+
+        .api-status {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--success);
+        }
+
+        .status-dot.error {
+            background: var(--error);
+        }
+
+        @media (max-width: 600px) {
+            body {
+                padding: 20px 16px;
+            }
+
+            .card {
+                padding: 24px 20px;
+            }
+
+            h1 {
+                font-size: 24px;
+            }
+
+            .result-area {
+                max-height: 360px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Img2Txt</h1>
+            <p class="subtitle">上传图片，AI 智能分析并提取文字内容</p>
+        </header>
+
+        <div class="card">
+            <div class="upload-zone" id="uploadZone">
+                <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                </svg>
+                <p class="upload-text">拖拽图片到这里，或点击选择文件</p>
+                <p class="upload-hint">支持 JPG, PNG, GIF, WebP (最大 10MB)</p>
+                <input type="file" class="file-input" id="fileInput" accept="image/jpeg,image/png,image/gif,image/webp">
+            </div>
+
+            <div class="preview-container" id="previewContainer">
+                <img class="preview-image" id="previewImage" alt="预览">
+                <button class="remove-btn" id="removeBtn" title="移除图片">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M18 6L6 18M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <button class="submit-btn" id="submitBtn" disabled>
+                <span class="btn-text">分析图片</span>
+                <span class="loading-text">识别中...</span>
+                <span class="spinner"></span>
+            </button>
+
+            <div class="error-message" id="errorMessage" style="display: none;"></div>
+
+            <div class="result-section" id="resultSection">
+                <div class="result-label">
+                    <span>识别结果</span>
+                    <button class="copy-btn" id="copyBtn">复制</button>
+                </div>
+                <div class="result-area" id="resultArea">
+                    <span class="placeholder-text">等待上传图片...</span>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            <div class="api-status" id="apiStatus">
+                <span class="status-dot" id="statusDot"></span>
+                <span id="statusText">API 状态: 检查中</span>
+            </div>
+        </footer>
+    </div>
+
+    <div class="toast" id="toast">已复制到剪贴板</div>
+
+    <script>
+        const API_BASE = 'http://localhost:8000';
+        const MAX_FILE_SIZE = 10 * 1024 * 1024;
+
+        const uploadZone = document.getElementById('uploadZone');
+        const fileInput = document.getElementById('fileInput');
+        const previewContainer = document.getElementById('previewContainer');
+        const previewImage = document.getElementById('previewImage');
+        const removeBtn = document.getElementById('removeBtn');
+        const submitBtn = document.getElementById('submitBtn');
+        const resultArea = document.getElementById('resultArea');
+        const copyBtn = document.getElementById('copyBtn');
+        const errorMessage = document.getElementById('errorMessage');
+        const toast = document.getElementById('toast');
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+
+        let currentFile = null;
+        let currentBase64 = null;
+        let currentMarkdown = '';
+
+        async function checkHealth() {
+            try {
+                const res = await fetch(`${API_BASE}/api/health`);
+                const data = await res.json();
+                if (data.status === 'ok') {
+                    statusDot.classList.remove('error');
+                    statusText.textContent = data.api_key_configured ? 'API 已连接' : 'API 已连接 (未配置密钥)';
+                }
+            } catch {
+                statusDot.classList.add('error');
+                statusText.textContent = 'API 未连接';
+            }
+        }
+
+        function fileToBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result.split(',')[1]);
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function validateFile(file) {
+            const validTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+            if (!validTypes.includes(file.type)) {
+                showError('不支持的文件格式，请上传 JPG、PNG、GIF 或 WebP 格式图片');
+                return false;
+            }
+            if (file.size > MAX_FILE_SIZE) {
+                showError('文件过大，请上传小于 10MB 的图片');
+                return false;
+            }
+            return true;
+        }
+
+        function showError(msg) {
+            errorMessage.textContent = msg;
+            errorMessage.style.display = 'block';
+            setTimeout(() => {
+                errorMessage.style.display = 'none';
+            }, 5000);
+        }
+
+        function showToast(msg) {
+            toast.textContent = msg;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 2000);
+        }
+
+        function escapeHtml(value) {
+            return value
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function renderInlineMarkdown(value) {
+            return escapeHtml(value)
+                .replace(/`([^`]+)`/g, '<code>$1</code>')
+                .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        }
+
+        function renderMarkdown(markdown) {
+            const lines = markdown.split(/\r?\n/);
+            const html = [];
+            let listType = null;
+
+            function closeList() {
+                if (listType) {
+                    html.push(`</${listType}>`);
+                    listType = null;
+                }
+            }
+
+            for (const line of lines) {
+                const trimmed = line.trim();
+
+                if (!trimmed) {
+                    closeList();
+                    continue;
+                }
+
+                const heading = trimmed.match(/^(#{1,3})\s+(.+)$/);
+                if (heading) {
+                    closeList();
+                    const level = heading[1].length;
+                    html.push(`<h${level}>${renderInlineMarkdown(heading[2])}</h${level}>`);
+                    continue;
+                }
+
+                const unordered = trimmed.match(/^[-*]\s+(.+)$/);
+                if (unordered) {
+                    if (listType !== 'ul') {
+                        closeList();
+                        html.push('<ul>');
+                        listType = 'ul';
+                    }
+                    html.push(`<li>${renderInlineMarkdown(unordered[1])}</li>`);
+                    continue;
+                }
+
+                const ordered = trimmed.match(/^\d+\.\s+(.+)$/);
+                if (ordered) {
+                    if (listType !== 'ol') {
+                        closeList();
+                        html.push('<ol>');
+                        listType = 'ol';
+                    }
+                    html.push(`<li>${renderInlineMarkdown(ordered[1])}</li>`);
+                    continue;
+                }
+
+                const quote = trimmed.match(/^>\s+(.+)$/);
+                if (quote) {
+                    closeList();
+                    html.push(`<blockquote>${renderInlineMarkdown(quote[1])}</blockquote>`);
+                    continue;
+                }
+
+                closeList();
+                html.push(`<p>${renderInlineMarkdown(trimmed)}</p>`);
+            }
+
+            closeList();
+            return html.join('');
+        }
+
+        function renderResult(markdown) {
+            currentMarkdown = markdown;
+            resultArea.innerHTML = markdown
+                ? renderMarkdown(markdown)
+                : '<span class="placeholder-text">等待上传图片...</span>';
+            resultArea.scrollTop = resultArea.scrollHeight;
+        }
+
+        async function handleFile(file) {
+            if (!validateFile(file)) return;
+
+            errorMessage.style.display = 'none';
+            currentFile = file;
+            currentBase64 = await fileToBase64(file);
+
+            const url = URL.createObjectURL(file);
+            previewImage.src = url;
+            uploadZone.classList.add('has-file');
+            previewContainer.classList.add('visible');
+            submitBtn.disabled = false;
+            currentMarkdown = '';
+            resultArea.innerHTML = '<span class="placeholder-text">图片已上传，点击"分析图片"开始识别...</span>';
+        }
+
+        function clearFile() {
+            currentFile = null;
+            currentBase64 = null;
+            previewImage.src = '';
+            uploadZone.classList.remove('has-file');
+            previewContainer.classList.remove('visible');
+            submitBtn.disabled = true;
+            currentMarkdown = '';
+            resultArea.innerHTML = '<span class="placeholder-text">等待上传图片...</span>';
+            errorMessage.style.display = 'none';
+        }
+
+        uploadZone.addEventListener('click', () => fileInput.click());
+
+        uploadZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadZone.classList.add('drag-over');
+        });
+
+        uploadZone.addEventListener('dragleave', () => {
+            uploadZone.classList.remove('drag-over');
+        });
+
+        uploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('drag-over');
+            const file = e.dataTransfer.files[0];
+            if (file) handleFile(file);
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) handleFile(file);
+        });
+
+        removeBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            clearFile();
+        });
+
+        submitBtn.addEventListener('click', async () => {
+            if (!currentBase64) return;
+
+            submitBtn.classList.add('loading');
+            submitBtn.disabled = true;
+            resultArea.classList.add('streaming');
+            errorMessage.style.display = 'none';
+            currentMarkdown = '';
+            resultArea.innerHTML = '<span class="placeholder-text">正在连接千问视觉模型...</span>';
+
+            try {
+                const res = await fetch(`${API_BASE}/api/analyze/stream`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        image: currentBase64,
+                        mime_type: currentFile.type
+                    })
+                });
+
+                if (!res.ok || !res.body) {
+                    throw new Error(`HTTP ${res.status}`);
+                }
+
+                const reader = res.body.getReader();
+                const decoder = new TextDecoder('utf-8');
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    const chunk = decoder.decode(value, { stream: true });
+                    if (!chunk) continue;
+                    currentMarkdown += chunk;
+                    renderResult(currentMarkdown);
+                }
+
+                const tail = decoder.decode();
+                if (tail) {
+                    currentMarkdown += tail;
+                    renderResult(currentMarkdown);
+                }
+
+                if (!currentMarkdown.trim()) {
+                    showError('没有收到识别结果，请重试');
+                    resultArea.innerHTML = '<span class="placeholder-text">未收到结果</span>';
+                } else if (currentMarkdown.trim().startsWith('错误：')) {
+                    showError(currentMarkdown.trim());
+                }
+            } catch (err) {
+                showError('网络错误，请检查后端服务是否运行');
+                resultArea.innerHTML = '<span class="placeholder-text">网络错误</span>';
+            } finally {
+                submitBtn.classList.remove('loading');
+                resultArea.classList.remove('streaming');
+                submitBtn.disabled = false;
+            }
+        });
+
+        copyBtn.addEventListener('click', async () => {
+            const text = currentMarkdown || resultArea.textContent;
+            if (!text || text.includes('等待') || text.includes('失败') || text.includes('错误')) return;
+
+            try {
+                await navigator.clipboard.writeText(text);
+                copyBtn.textContent = '已复制';
+                copyBtn.classList.add('copied');
+                showToast('已复制到剪贴板');
+                setTimeout(() => {
+                    copyBtn.textContent = '复制';
+                    copyBtn.classList.remove('copied');
+                }, 2000);
+            } catch {
+                showError('复制失败');
+            }
+        });
+
+        checkHealth();
+    </script>
+</body>
+</html>
